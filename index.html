@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find your tinnitus pitch</title>
+<meta name="claude:search" content="A guided self-test for finding the approximate pitch of your tinnitus. It plays pure tones through headphones, has you pick the closest one, then fine-tunes a slider over three matches and reports an estimated frequency with a suggested notch range. Also called a tinnitus frequency test, tinnitus pitch matcher or tinnitus tone match.">
+<style>
+  :root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#5b6475; --accent:#2f6fdb; --line:#d9dee7; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151922; --card:#1d2330; --text:#e8ecf3; --muted:#9aa4b5; --accent:#6d9cf0; --line:#323a4a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+  header.bar { position:sticky; top:0; z-index:2; background:var(--card); border-bottom:1px solid var(--line); padding:10px 16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header.bar label { font-weight:600; }
+  header.bar input[type=range] { width:160px; }
+  main { max-width:680px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:1.6rem; margin:8px 0 4px; }
+  .lead { color:var(--muted); margin-top:0; }
+  .progress { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin:16px 0 20px; }
+  .progress span { display:block; height:100%; width:0; background:var(--accent); transition:width .3s; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; }
+  .step h2 { font-size:1.2rem; margin:0 0 10px; }
+  .step ul { padding-left:20px; }
+  .step[hidden] { display:none; }
+  button { font:inherit; padding:9px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .row { display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .row:last-child { border-bottom:none; }
+  .row > span { min-width:90px; font-weight:600; }
+  .row .grow { flex:1; }
+  .controls { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0; align-items:center; }
+  .big { font-size:1.4rem; font-weight:700; margin:10px 0; }
+  .muted { color:var(--muted); font-size:.92rem; }
+  fieldset { border:1px solid var(--line); border-radius:8px; margin:12px 0; padding:10px 14px; }
+  legend { font-weight:600; padding:0 4px; }
+  fieldset label, .check { display:block; padding:4px 0; }
+  input[type=range] { width:100%; }
+  .nav { display:flex; justify-content:space-between; margin-top:16px; gap:10px; }
+  #result p { margin:8px 0; }
+  .note { border-left:3px solid var(--accent); padding:6px 12px; background:var(--bg); border-radius:4px; margin:10px 0; }
+</style>
+</head>
+<body>
+<header class="bar">
+  <label for="vol">Volume</label>
+  <input type="range" id="vol" min="0" max="100" value="10" aria-label="Tone volume">
+  <span class="muted" id="volOut">low</span>
+  <button id="stop" type="button">Stop tone</button>
+</header>
+
+<main>
+  <h1>Find your tinnitus pitch</h1>
+  <p class="lead">A short self-test that estimates the pitch of your tinnitus. It is an approximation, not a diagnosis.</p>
+  <div class="progress" aria-hidden="true"><span id="bar"></span></div>
+
+  <section class="card step" data-step="0">
+    <h2>1. Get ready</h2>
+    <ul>
+      <li>Use headphones or earbuds, and a quiet room.</li>
+      <li>Keep the volume low. Only raise it until the tone is easy to hear.</li>
+      <li>Stop right away if any tone is painful or uncomfortable.</li>
+      <li>Pitch matches vary from day to day, so treat the result as a rough guide.</li>
+    </ul>
+    <div class="controls">
+      <button type="button" id="testTone">Play test tone (1 kHz, 2 s)</button>
+    </div>
+    <label class="check"><input type="checkbox" id="ready"> I'm wearing headphones, the room is quiet, and the volume is low</label>
+  </section>
+
+  <section class="card step" data-step="1" hidden>
+    <h2>2. About your tinnitus</h2>
+    <fieldset>
+      <legend>Which ear do you hear it in?</legend>
+      <label><input type="radio" name="ear" id="ear-both" value="both" checked> Both, or in my head</label>
+      <label><input type="radio" name="ear" id="ear-left" value="left"> Left only</label>
+      <label><input type="radio" name="ear" id="ear-right" value="right"> Right only</label>
+    </fieldset>
+    <fieldset>
+      <legend>What does it sound like?</legend>
+      <label><input type="radio" name="kind" id="kind-tone" value="tone"> A whistle or ringing with a clear pitch</label>
+      <label><input type="radio" name="kind" id="kind-noise" value="noise"> A hiss, rushing or broad noise</label>
+      <label><input type="radio" name="kind" id="kind-unsure" value="unsure" checked> Not sure</label>
+    </fieldset>
+    <p class="muted">If your tinnitus is noise-like, you may not find one clear pitch. The result will say so.</p>
+  </section>
+
+  <section class="card step" data-step="2" hidden>
+    <h2>3. Rough search</h2>
+    <p>Play each tone for three seconds. Press <strong>This is close</strong> on the one that sounds most like your tinnitus, even if it isn't exact.</p>
+    <p class="muted">Judge the pitch, not the loudness. Keep the volume where it was.</p>
+    <div id="bands"></div>
+  </section>
+
+  <section class="card step" data-step="3" hidden>
+    <h2>4. Fine match</h2>
+    <p>Press <strong>Play tone</strong> and move the slider until the tone has the same pitch as your tinnitus. Then adjust the Volume control at the top so the tone is about as loud as your tinnitus.</p>
+    <p class="muted">Search range: around <span id="bandOut"></span>. Each time you record, the slider starts somewhere new, so do three matches.</p>
+    <div class="big" id="fineOut">-</div>
+    <input type="range" id="fine" min="0" max="1000" value="500" step="1" aria-label="Pitch slider">
+    <div class="controls">
+      <button type="button" id="lower">Lower (about 1%)</button>
+      <button type="button" id="higher">Higher (about 1%)</button>
+      <button type="button" class="primary" id="play">Play tone</button>
+    </div>
+    <div class="controls">
+      <button type="button" class="primary" id="record">Record match</button>
+      <button type="button" id="resetTrials">Clear matches</button>
+      <span class="muted" id="trialCount">0 of 3 recorded</span>
+    </div>
+    <p class="muted" id="trials">No matches recorded yet.</p>
+  </section>
+
+  <section class="card step" data-step="4" hidden>
+    <h2>5. Your estimate</h2>
+    <div id="result"></div>
+    <div class="controls">
+      <button type="button" id="copy">Copy result</button>
+      <button type="button" id="restart">Start over</button>
+      <span class="muted" id="copyStatus"></span>
+    </div>
+  </section>
+
+  <div class="nav">
+    <button type="button" id="back">Back</button>
+    <button type="button" class="primary" id="next">Next</button>
+  </div>
+</main>
+
+<script>
+const el = id => document.getElementById(id);
+const BANDS = [250, 500, 1000, 2000, 3000, 4000, 6000, 8000, 11000];
+const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const steps = [...document.querySelectorAll('.step')];
+let step = 0, band = null, trials = [], fineLo = 0, fineHi = 1;
+let ctx = null, master = null, panner = null, cur = null, ticket = 0;
+
+function noteName(f) {
+  const m = Math.round(69 + 12 * Math.log2(f / 440));
+  return NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+}
+function volume() { return Number(el('vol').value) / 100 * 0.2; }
+function setPan() {
+  if (!panner) return;
+  panner.pan.value = el('ear-left').checked ? -1 : el('ear-right').checked ? 1 : 0;
+}
+function audio() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain();
+    master.gain.value = volume();
+    panner = ctx.createStereoPanner();
+    master.connect(panner);
+    panner.connect(ctx.destination);
+    setPan();
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+function startTone(f) {
+  audio();
+  stopTone();
+  const my = ++ticket;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = f;
+  g.gain.value = 0;
+  o.connect(g); g.connect(master);
+  const t = ctx.currentTime;
+  g.gain.linearRampToValueAtTime(1, t + 0.05);
+  o.start(t);
+  cur = { o, g };
+  return my;
+}
+function stopTone() {
+  if (!cur) return;
+  const { o, g } = cur;
+  cur = null;
+  const t = ctx.currentTime;
+  g.gain.cancelScheduledValues(t);
+  g.gain.setValueAtTime(g.gain.value, t);
+  g.gain.linearRampToValueAtTime(0, t + 0.05);
+  o.stop(t + 0.06);
+}
+function burst(f, sec) {
+  const my = startTone(f);
+  setTimeout(() => { if (ticket === my) stopTone(); }, sec * 1000);
+}
+function fineFreq() {
+  return fineLo * Math.pow(fineHi / fineLo, Number(el('fine').value) / 1000);
+}
+function updateFine() {
+  const f = fineFreq();
+  el('fineOut').textContent = Math.round(f) + ' Hz (' + noteName(f) + ')';
+  if (cur && ctx) cur.o.frequency.setTargetAtTime(f, ctx.currentTime, 0.01);
+}
+function randomizeFine() {
+  el('fine').value = 200 + Math.floor(Math.random() * 600);
+  updateFine();
+}
+function renderTrials() {
+  el('trials').textContent = trials.length
+    ? 'Recorded: ' + trials.map(f => Math.round(f) + ' Hz').join(', ')
+    : 'No matches recorded yet.';
+  el('trialCount').textContent = trials.length + ' of 3 recorded';
+  el('record').disabled = trials.length >= 3;
+}
+function markBands() {
+  document.querySelectorAll('#bands [data-band]').forEach(b =>
+    b.setAttribute('aria-pressed', String(Number(b.dataset.band) === band)));
+}
+function label(b) { return b >= 1000 ? (b / 1000) + ' kHz' : b + ' Hz'; }
+
+function results() {
+  const box = el('result');
+  box.textContent = '';
+  if (trials.length < 3) { box.textContent = 'Record three matches to see your estimate.'; return; }
+  const s = [...trials].sort((a, b) => a - b);
+  const med = Math.round(s[1]);
+  const ratio = s[2] / s[0];
+  const agree = ratio <= 1.1 ? 'Your three matches agree closely.'
+    : ratio <= 1.25 ? 'Your matches are moderately consistent.'
+    : 'Your matches varied quite a bit. Try again on another day, or ask an audiologist.';
+  const lines = [
+    'Estimated tinnitus pitch: about ' + med + ' Hz (near ' + noteName(med) + ').',
+    'Your three matches ranged from ' + Math.round(s[0]) + ' Hz to ' + Math.round(s[2]) + ' Hz.',
+    agree
+  ];
+  if (el('kind-noise').checked) lines.push('You described your tinnitus as noise-like, so a single pitch may be hard to pin down.');
+  lines.push('If you use an equalizer notch, a starting point is a band about a third of an octave wide: ' + Math.round(med / 1.12) + ' Hz to ' + Math.round(med * 1.12) + ' Hz.');
+  lines.push('This is an estimate from a self-test, not a diagnosis. An audiologist can confirm it with calibrated equipment.');
+  lines.forEach(t => { const p = document.createElement('p'); p.textContent = t; box.appendChild(p); });
+  box.dataset.text = lines.join('\n');
+}
+
+function canGo() {
+  if (step === 0) return el('ready').checked;
+  if (step === 2) return band !== null;
+  if (step === 3) return trials.length >= 3;
+  return true;
+}
+function updateNav() {
+  el('back').disabled = step === 0;
+  el('next').hidden = step === steps.length - 1;
+  el('next').disabled = !canGo();
+}
+function show(n) {
+  stopTone();
+  step = n;
+  steps.forEach((s, i) => s.hidden = i !== n);
+  el('bar').style.width = (n / (steps.length - 1) * 100) + '%';
+  if (n === 3) {
+    fineLo = band / 1.3; fineHi = band * 1.3;
+    el('bandOut').textContent = label(band);
+    randomizeFine();
+    renderTrials();
+  }
+  if (n === 4) results();
+  updateNav();
+  window.scrollTo(0, 0);
+}
+
+// Build the rough-search rows
+BANDS.forEach(b => {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const name = document.createElement('span');
+  name.textContent = label(b);
+  const play = document.createElement('button');
+  play.type = 'button';
+  play.textContent = 'Play 3 seconds';
+  play.onclick = () => burst(b, 3);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'This is close';
+  close.dataset.band = b;
+  close.setAttribute('aria-pressed', 'false');
+  close.onclick = () => { band = b; markBands(); updateNav(); };
+  row.append(name, play, close);
+  el('bands').appendChild(row);
+});
+
+el('vol').addEventListener('input', () => {
+  const v = Number(el('vol').value);
+  el('volOut').textContent = v < 15 ? 'low' : v < 40 ? 'medium' : 'loud';
+  if (master) master.gain.setTargetAtTime(volume(), ctx.currentTime, 0.05);
+});
+el('stop').onclick = stopTone;
+el('testTone').onclick = () => burst(1000, 2);
+el('ready').addEventListener('change', updateNav);
+['ear-both','ear-left','ear-right'].forEach(id => el(id).addEventListener('change', setPan));
+el('fine').addEventListener('input', updateFine);
+el('lower').onclick = () => { el('fine').value = Math.max(0, Number(el('fine').value) - 20); updateFine(); };
+el('higher').onclick = () => { el('fine').value = Math.min(1000, Number(el('fine').value) + 20); updateFine(); };
+el('play').onclick = () => startTone(fineFreq());
+el('record').onclick = () => {
+  if (trials.length >= 3) return;
+  trials.push(fineFreq());
+  stopTone();
+  randomizeFine();
+  renderTrials();
+  updateNav();
+};
+el('resetTrials').onclick = () => { trials = []; renderTrials(); updateNav(); };
+el('next').onclick = () => show(step + 1);
+el('back').onclick = () => show(step - 1);
+el('restart').onclick = () => { trials = []; band = null; markBands(); el('ready').checked = false; el('kind-unsure').checked = true; el('copyStatus').textContent = ''; show(0); };
+el('copy').onclick = () => {
+  const text = el('result').dataset.text || '';
+  if (!navigator.clipboard) { el('copyStatus').textContent = 'Copy not available. Select the text instead.'; return; }
+  navigator.clipboard.writeText(text)
+    .then(() => el('copyStatus').textContent = 'Copied.')
+    .catch(() => el('copyStatus').textContent = 'Copy not available. Select the text instead.');
+};
+window.addEventListener('pagehide', stopTone);
+
+show(0);
+</script>
+</body>
+</html>
