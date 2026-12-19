@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Find your tinnitus pitch</title>
-<meta name="claude:search" content="A guided self-test for finding the approximate pitch of your tinnitus. It plays pure tones or narrow bands of noise through headphones, has you pick the closest one, fine-tunes a slider over three matches, checks for octave confusion and reports an estimated frequency with a suggested notch range. Also called a tinnitus frequency test, tinnitus pitch matcher or tinnitus tone match.">
+<meta name="claude:search" content="A guided self-test for finding the approximate pitch of your tinnitus. It plays pure tones or narrow bands of noise through headphones, has you pick the closest one, fine-tunes a slider over three matches, checks for octave confusion and reports an estimated frequency with a suggested notch range. A drop zone then filters a WAV or MP3 file with that notch so it can be saved. Also called a tinnitus frequency test, tinnitus pitch matcher, tinnitus tone match or notched music maker.">
 <style>
   :root { color-scheme: light dark;
     --bg:light-dark(#f6f7f9,#151922); --card:light-dark(#fff,#1d2330); --text:light-dark(#1d2330,#e8ecf3);
@@ -53,6 +53,12 @@
   .note.warn { border-left-color:var(--warn); }
   table { border-collapse:collapse; width:100%; font-size:.92rem; }
   th, td { text-align:left; padding:6px 8px 6px 0; border-bottom:1px solid var(--line); }
+  #notch { margin-top:32px; }
+  .drop { border:2px dashed var(--line); border-radius:12px; padding:18px; text-align:center; margin:12px 0; }
+  .drop p { margin:0 0 10px; }
+  .drop.over { border-color:var(--accent); background:var(--bg); }
+  input[type=number], select { font:inherit; font-size:16px; min-height:44px; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+  input[type=number] { width:8em; }
   @media (prefers-reduced-motion: reduce) { .progress span { transition:none; } }
 </style>
 </head>
@@ -182,6 +188,41 @@
     <button type="button" id="back">Back</button>
     <button type="button" class="primary" id="next">Next</button>
   </div>
+
+  <section class="card" id="notch">
+    <h2>Make notched music</h2>
+    <p>Drop in a music file to remove a band of pitches around your tinnitus pitch, then save the new file. The file is processed on this device and isn't uploaded anywhere.</p>
+    <div class="controls">
+      <label for="nFreq"><strong>Tinnitus pitch</strong></label>
+      <input type="number" id="nFreq" min="100" max="16000" step="1" inputmode="numeric" placeholder="e.g. 4000">
+      <span>Hz</span>
+    </div>
+    <fieldset>
+      <legend>Notch width</legend>
+      <label><input type="radio" name="nWidth" id="w-oct" checked> One octave, as in the original study</label>
+      <label><input type="radio" name="nWidth" id="w-half"> Half an octave (takes less out of the music)</label>
+    </fieldset>
+    <p class="muted" id="nBand">Enter your pitch above, or finish the test, and the notch range appears here.</p>
+    <div class="drop" id="drop">
+      <p><strong>Drop a WAV or MP3 file here</strong></p>
+      <button type="button" id="nPick">Choose a file</button>
+      <input type="file" id="nFile" accept=".wav,.mp3,audio/wav,audio/x-wav,audio/mpeg" hidden>
+    </div>
+    <p id="nStatus" aria-live="polite"></p>
+    <div id="nReady" hidden>
+      <div class="controls">
+        <button type="button" id="nPlayOrig" data-busy="Stop original">Play original</button>
+        <button type="button" id="nPlayNotch" data-busy="Stop notched">Play notched</button>
+      </div>
+      <p class="muted">Previews play through the Volume control at the top. Switching between them keeps your place, so you can compare.</p>
+      <div class="controls">
+        <label for="nFormat"><strong>Save as</strong></label>
+        <select id="nFormat"><option value="mp3">MP3 (192 kbps)</option><option value="wav">WAV (16-bit)</option></select>
+        <button type="button" class="primary" id="nSave">Save notched file</button>
+      </div>
+      <p class="muted" id="nSaveNote"></p>
+    </div>
+  </section>
 </main>
 
 <script>
@@ -193,7 +234,7 @@ const Q = 4.32;           // band-pass Q for a third-octave band of noise
 const HKEY = 'tinnitus-pitch-history';
 const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const FIELDS = ['ready','ear-both','ear-left','ear-right','side-other','side-same',
-  'kind-tone','kind-noise','kind-pulse','kind-unsure','sound-tone','sound-noise'];
+  'kind-tone','kind-noise','kind-pulse','kind-unsure','sound-tone','sound-noise','w-oct','w-half'];
 const DEFAULTS = ['ear-both','side-other','kind-unsure','sound-tone'];
 const steps = [...document.querySelectorAll('.step')];
 const AUDIO_OK = !!(window.AudioContext && AudioContext.prototype.createStereoPanner);
@@ -311,7 +352,7 @@ function stopSound() {
   if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(t);
   else { p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); }
   p.linearRampToValueAtTime(0, t + 0.05);
-  src.stop(t + 0.06);
+  try { src.stop(t + 0.06); } catch (e) {}
 }
 function playing(btn) { return !!cur && cur.btn === btn; }
 // Play for a few seconds; pressing the same button again stops it.
@@ -454,6 +495,10 @@ function results() {
   box.dataset.text = lines.join('\n');
   lastResult = { date: stamp(), hz: est, lo: Math.round(s[0] * k), hi: Math.round(s[2] * k), sound: noise ? 'noise' : 'tone', ear: earText() };
   renderHistory();
+  if (Number(el('nFreq').value) !== est) {
+    el('nFreq').value = est;
+    el('nFreq').dispatchEvent(new Event('input'));
+  }
 }
 function loadHistory() {
   try {
@@ -623,17 +668,320 @@ function start(d) {
       S = Object.assign(fresh(), d.S);
       Object.entries(d.f || {}).forEach(([id, on]) => { if (FIELDS.includes(id)) el(id).checked = !!on; });
       if (d.vol != null) el('vol').value = d.vol;
+      if (d.nf != null) el('nFreq').value = d.nf;
     }
   } catch (e) { S = fresh(); }
   el('noAudio').hidden = AUDIO_OK;
   volLabel(); syncAbout(); markBands(); show(S.step);
+  el('nFreq').dispatchEvent(new Event('input'));
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => ({
-  S, vol: el('vol').value,
+  S, vol: el('vol').value, nf: el('nFreq').value,
   f: Object.fromEntries(FIELDS.map(id => [id, el(id).checked]))
 }));
 if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
+</script>
+
+<script>
+/* ---------- Make notched music: filter a WAV or MP3 file and save it ---------- */
+{
+  const LAME = 'https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js';
+  const LAME_SRI = 'sha512-xT0S/xXvkrfkRXGBPlzZPCAncnMK5c1N7slRkToUbv8Z901aUEuKO84tLy8dWU+3ew4InFEN7TebPaVMy2npZw==';
+  const MP3_RATES = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
+  // Inside Claude, files are saved through the downloads capability, which takes MP3 but not WAV.
+  const inClaude = !!(window.claude && window.claude.use);
+  const downloads = inClaude ? Promise.resolve(window.claude.use('downloads')).catch(() => null) : null;
+  let orig = null, notched = null, info = null, baseName = '', gen = 0, busy = false, timer = 0, bus = null, lameP = null;
+
+  const status = t => { el('nStatus').textContent = t; };
+  function pitch() { const v = Number(el('nFreq').value); return v >= 100 && v <= 16000 ? v : 0; }
+  function edges(f) { const k = el('w-half').checked ? Math.pow(2, 0.25) : Math.SQRT2; return [f / k, f * k]; }
+  function mmss(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+
+  function showBand() {
+    const f = pitch();
+    if (!f) { el('nBand').textContent = 'Enter a pitch from 100 to 16000 Hz.'; return; }
+    const [lo, hi] = edges(f);
+    el('nBand').textContent = 'Removes ' + hz(lo) + ' to ' + hz(hi) + ', centred on ' + hz(f) + '.';
+  }
+
+  // Read the sample rate from the file header, so decoding keeps the original rate.
+  function sniffRate(b) {
+    const str = (p, n) => String.fromCharCode(...b.subarray(p, p + n));
+    const u32 = p => (b[p] | b[p + 1] << 8 | b[p + 2] << 16 | b[p + 3] << 24) >>> 0;
+    if (b.length > 44 && str(0, 4) === 'RIFF' && str(8, 4) === 'WAVE') {
+      for (let p = 12; p + 16 <= b.length;) {
+        const size = u32(p + 4);
+        if (str(p, 4) === 'fmt ') return u32(p + 12);
+        p += 8 + size + (size & 1);
+      }
+      return 0;
+    }
+    let p = 0;
+    if (str(0, 3) === 'ID3') p = 10 + ((b[6] & 127) << 21 | (b[7] & 127) << 14 | (b[8] & 127) << 7 | (b[9] & 127)) + (b[5] & 16 ? 10 : 0);
+    for (; p + 4 < b.length; p++) {
+      if (b[p] !== 0xFF || (b[p + 1] & 0xE0) !== 0xE0) continue;
+      const ver = (b[p + 1] >> 3) & 3, layer = (b[p + 1] >> 1) & 3, ri = (b[p + 2] >> 2) & 3, bi = b[p + 2] >> 4;
+      if (ver === 1 || layer === 0 || ri === 3 || bi === 0 || bi === 15) continue;
+      const base = [44100, 48000, 32000][ri];
+      return ver === 3 ? base : ver === 2 ? base / 2 : base / 4;
+    }
+    return 0;
+  }
+
+  // 32nd-order Butterworth low-pass or high-pass as sixteen biquads.
+  // Web Audio takes the Q of these filter types in decibels.
+  function butter(c, from, type, fc) {
+    let n = from;
+    for (let k = 1; k <= 16; k++) {
+      const b = c.createBiquadFilter();
+      b.type = type;
+      b.frequency.value = fc;
+      b.Q.value = 20 * Math.log10(1 / (2 * Math.cos(Math.PI * (2 * k - 1) / 64)));
+      n.connect(b);
+      n = b;
+    }
+    return n;
+  }
+
+  // The band-stop is a low-pass at the lower edge plus a high-pass at the upper edge:
+  // flat outside the notch, -3 dB at its edges and far below audibility at its centre.
+  async function render() {
+    const my = ++gen;
+    if (!orig) return;
+    if (cur && cur.preview) stopSound();
+    const f = pitch();
+    if (!f) { el('nReady').hidden = true; status('Enter your tinnitus pitch above to make the notched version.'); return; }
+    const [lo, hi] = edges(f);
+    status('Filtering…');
+    const off = new OfflineAudioContext(orig.numberOfChannels, orig.length, orig.sampleRate);
+    const src = off.createBufferSource();
+    src.buffer = orig;
+    butter(off, src, 'lowpass', lo).connect(off.destination);
+    if (hi < orig.sampleRate * 0.45) butter(off, src, 'highpass', hi).connect(off.destination);
+    src.start();
+    const out = await off.startRendering();
+    if (my !== gen) return;
+    let peak = 0;
+    for (let c = 0; c < out.numberOfChannels; c++) {
+      const d = out.getChannelData(c);
+      for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
+    }
+    let note = '';
+    if (peak > 0.999) {
+      const g = 0.999 / peak;
+      for (let c = 0; c < out.numberOfChannels; c++) { const d = out.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= g; }
+      note = ' The level was lowered by ' + (-20 * Math.log10(g)).toFixed(1) + ' dB to avoid clipping.';
+    }
+    notched = out;
+    info = { f: Math.round(f), lo, hi };
+    el('nReady').hidden = false;
+    status('Ready: ' + baseName + ' (' + mmss(out.duration) + '), with ' + hz(lo) + ' to ' + hz(hi) + ' removed.' + note);
+  }
+
+  async function load(file) {
+    if (busy || !file) return;
+    const name = file.name || 'audio';
+    const ext = ((name.match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
+    const isMp3 = ext === 'mp3' || /mpeg|mp3/.test(file.type);
+    const isWav = /^wave?$/.test(ext) || /wav/.test(file.type);
+    if (!isMp3 && !isWav) { status('Please use a WAV or MP3 file.'); return; }
+    if (!window.OfflineAudioContext) { status('This browser can\'t process audio files.'); return; }
+    busy = true;
+    stopSound();
+    orig = notched = null;
+    el('nReady').hidden = true;
+    status('Reading ' + name + '…');
+    try {
+      const buf = await file.arrayBuffer();
+      let rate = sniffRate(new Uint8Array(buf, 0, Math.min(buf.byteLength, 1 << 20)));
+      if (!(rate >= 8000 && rate <= 192000)) rate = 44100;
+      orig = await new OfflineAudioContext(1, 1, rate).decodeAudioData(buf);
+      baseName = name.replace(/\.[^.]+$/, '');
+      if (!inClaude) el('nFormat').value = isMp3 ? 'mp3' : 'wav';
+      await render();
+    } catch (e) {
+      orig = null;
+      status('Couldn\'t read ' + name + '. Use a WAV or MP3 file.');
+    }
+    busy = false;
+  }
+
+  /* ----- preview, through the page's volume control ----- */
+  function musicBus() {
+    audio();
+    if (!bus) { bus = ctx.createGain(); bus.gain.value = volume(); bus.connect(ctx.destination); }
+    return bus;
+  }
+  function preview(buf, btn) {
+    if (playing(btn)) { stopSound(); return; }
+    if (!buf || !AUDIO_OK) return;
+    // Keep the place when switching between original and notched.
+    const at = cur && cur.preview ? (cur.at + ctx.currentTime - cur.t0) % buf.duration : 0;
+    const out = musicBus();
+    stopSound();
+    const my = ++ticket, g = ctx.createGain(), src = ctx.createBufferSource(), t = ctx.currentTime;
+    src.buffer = buf;
+    src.connect(g); g.connect(out);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(1, t + 0.05);
+    src.start(t, at);
+    src.onended = () => { g.disconnect(); if (ticket === my) stopSound(); };
+    btn.classList.add('playing');
+    btn.dataset.idle = btn.textContent;
+    btn.textContent = btn.dataset.busy;
+    cur = { src, g, btn, set() {}, preview: true, t0: t, at };
+  }
+
+  /* ----- encoders ----- */
+  function toWav(b) {
+    const nc = b.numberOfChannels, n = b.length, bytes = n * nc * 2;
+    const dv = new DataView(new ArrayBuffer(44 + bytes));
+    const tag = (p, s) => { for (let i = 0; i < 4; i++) dv.setUint8(p + i, s.charCodeAt(i)); };
+    tag(0, 'RIFF'); dv.setUint32(4, 36 + bytes, true); tag(8, 'WAVE');
+    tag(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, nc, true);
+    dv.setUint32(24, b.sampleRate, true); dv.setUint32(28, b.sampleRate * nc * 2, true);
+    dv.setUint16(32, nc * 2, true); dv.setUint16(34, 16, true);
+    tag(36, 'data'); dv.setUint32(40, bytes, true);
+    const ch = [];
+    for (let c = 0; c < nc; c++) ch.push(b.getChannelData(c));
+    let p = 44;
+    for (let i = 0; i < n; i++) {
+      for (let c = 0; c < nc; c++) {
+        // TPDF dither before rounding to 16 bits
+        const v = Math.round(ch[c][i] * 32767 + Math.random() - Math.random());
+        dv.setInt16(p, v < -32768 ? -32768 : v > 32767 ? 32767 : v, true);
+        p += 2;
+      }
+    }
+    return new Blob([dv.buffer], { type: 'audio/wav' });
+  }
+  function loadLame() {
+    if (window.lamejs && window.lamejs.Mp3Encoder) return Promise.resolve();
+    return lameP = lameP || new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = LAME; s.integrity = LAME_SRI; s.crossOrigin = 'anonymous';
+      s.onload = () => window.lamejs && window.lamejs.Mp3Encoder ? res() : rej(new Error('lame'));
+      s.onerror = () => { lameP = null; s.remove(); rej(new Error('lame')); };
+      document.head.appendChild(s);
+    });
+  }
+  async function resample(b, rate) {
+    const off = new OfflineAudioContext(b.numberOfChannels, Math.ceil(b.length * rate / b.sampleRate), rate);
+    const src = off.createBufferSource();
+    src.buffer = b; src.connect(off.destination); src.start();
+    return off.startRendering();
+  }
+  async function toMp3(b) {
+    status('Loading the MP3 encoder…');
+    try { await loadLame(); } catch (e) { throw { code: 'lame' }; }
+    if (!MP3_RATES.includes(b.sampleRate)) b = await resample(b, b.sampleRate % 11025 === 0 ? 44100 : 48000);
+    const nc = Math.min(2, b.numberOfChannels);
+    const enc = new lamejs.Mp3Encoder(nc, b.sampleRate, nc === 2 ? 192 : 128);
+    const L = b.getChannelData(0), R = nc === 2 ? b.getChannelData(1) : null;
+    const step = 1152 * 32, l16 = new Int16Array(step), r16 = new Int16Array(step), parts = [];
+    const s16 = v => { v = Math.round(v * 32767); return v < -32768 ? -32768 : v > 32767 ? 32767 : v; };
+    for (let i = 0, k = 0; i < b.length; i += step, k++) {
+      const m = Math.min(step, b.length - i);
+      for (let j = 0; j < m; j++) { l16[j] = s16(L[i + j]); if (R) r16[j] = s16(R[i + j]); }
+      const out = R ? enc.encodeBuffer(l16.subarray(0, m), r16.subarray(0, m)) : enc.encodeBuffer(l16.subarray(0, m));
+      if (out.length) parts.push(new Uint8Array(out.buffer.slice(out.byteOffset, out.byteOffset + out.length)));
+      if (k % 16 === 0) {
+        status('Encoding MP3… ' + Math.round(100 * i / b.length) + '%');
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+    const end = enc.flush();
+    if (end.length) parts.push(new Uint8Array(end.buffer.slice(end.byteOffset, end.byteOffset + end.length)));
+    return new Blob(parts, { type: 'audio/mpeg' });
+  }
+
+  /* ----- saving ----- */
+  async function saveBlob(name, blob) {
+    if (inClaude) {
+      const d = await downloads;
+      if (!d) throw { code: 'unavailable' };
+      await d.save({ filename: name, data: blob });
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  function saveError(e) {
+    const c = e && e.code;
+    if (c === 'lame') return 'Couldn\'t load the MP3 encoder. Check your internet connection' + (inClaude ? ' and try again.' : ', or save as WAV.');
+    if (c === 'declined') return 'Not saved.';
+    if (c === 'rate_limited') return 'A save is already waiting for you to confirm. Try again in a moment.';
+    if (c === 'host_unavailable') return 'This app can\'t save files. Open the page in a browser or on a computer to save it.';
+    if (c === 'too_large') return 'The file is too large to save here.';
+    return 'Saving files isn\'t available here.';
+  }
+
+  /* ----- wiring ----- */
+  const drop = el('drop');
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'dragend'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('over')));
+  drop.addEventListener('drop', e => {
+    e.preventDefault();
+    drop.classList.remove('over');
+    load(e.dataTransfer && e.dataTransfer.files[0]);
+  });
+  // A file dropped anywhere else should not make the browser leave the page.
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => e.preventDefault());
+  el('nPick').onclick = () => el('nFile').click();
+  el('nFile').addEventListener('change', () => { load(el('nFile').files[0]); el('nFile').value = ''; });
+
+  const rerender = () => { showBand(); clearTimeout(timer); if (orig) timer = setTimeout(render, 400); };
+  el('nFreq').addEventListener('input', rerender);
+  el('w-oct').addEventListener('change', rerender);
+  el('w-half').addEventListener('change', rerender);
+  el('vol').addEventListener('input', () => { if (bus) bus.gain.setTargetAtTime(volume(), ctx.currentTime, 0.05); });
+  el('nPlayOrig').onclick = () => preview(orig, el('nPlayOrig'));
+  el('nPlayNotch').onclick = () => preview(notched, el('nPlayNotch'));
+
+  el('nSave').onclick = async () => {
+    if (!notched || busy) return;
+    busy = true;
+    el('nSave').disabled = true;
+    const fmt = el('nFormat').value;
+    const name = baseName + '-notched-' + info.f + 'Hz.' + fmt;
+    try {
+      const blob = fmt === 'mp3' ? await toMp3(notched) : toWav(notched);
+      status('Saving ' + name + '…');
+      await saveBlob(name, blob);
+      status('Saved ' + name + '.');
+    } catch (e) { status(saveError(e)); }
+    busy = false;
+    el('nSave').disabled = false;
+  };
+
+  if (inClaude) {
+    el('nFormat').querySelector('[value=wav]').disabled = true;
+    el('nFormat').value = 'mp3';
+    el('nSaveNote').textContent = 'Files saved from inside Claude are MP3s. The page asks you to confirm each save.';
+    downloads.then(d => {
+      if (d) return;
+      el('nSave').hidden = true;
+      el('nFormat').hidden = true;
+      el('nFormat').labels.forEach(l => l.hidden = true);
+      el('nSaveNote').textContent = 'Saving files isn\'t available in this view, but you can still preview the notched sound.';
+    });
+  }
+
+  // Start from the last saved estimate if nothing else has filled the pitch in.
+  if (!el('nFreq').value) {
+    const h = loadHistory();
+    if (h && h.length) el('nFreq').value = h[h.length - 1].hz;
+  }
+  showBand();
+}
 </script>
 </body>
 </html>

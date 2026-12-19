@@ -17,6 +17,19 @@ The page plays pure tones or narrow bands of noise through your headphones and w
 
 Results are flagged where the matches disagree, where the tinnitus was described as noise-like or pulsing, or where some sounds were hard to hear.
 
+## Make notched music
+
+Below the test is a tool that applies the notch to your own music. Enter your pitch (it is filled in from the test or from your last saved result), choose a one-octave or half-octave notch, and drop in a WAV or MP3 file. The file is processed in the browser and never uploaded.
+
+- **Filter:** a 32nd-order Butterworth low-pass at the lower edge plus a 32nd-order Butterworth high-pass at the upper edge, rendered with an `OfflineAudioContext`. Outside the notch the music is unchanged. Each edge is down 3 dB, and the band is down about 17 dB just inside an edge and more than 90 dB at the centre. If the result would clip, the whole file is turned down just enough to prevent it.
+- **Preview:** play the original and the notched version, switching between them at the same point in the song. Previews follow the page's Volume control.
+- **Save:** as 16-bit WAV (with dither) or 192 kbps MP3. The original sample rate is kept, except that MP3 is limited to 48 kHz. MP3 encoding uses [lamejs](https://github.com/zhuker/lamejs) 1.2.1, loaded from cdnjs with an integrity hash only when you save an MP3, so saving MP3 needs an internet connection.
+- **Inside Claude:** the hosted page saves through Claude's downloads feature, which asks you to confirm each save and accepts MP3 but not WAV. Open `index.html` directly in a browser to save WAV.
+
+Re-encoding an MP3 loses a little quality each time, so start from a WAV (or the best copy you have) when you can.
+
+## Volume
+
 The volume control works in decibels: 0 is silent, and 1 to 100 runs from −60 to −14 dB full scale. Narrow-band noise is scaled to about the same level as a tone at the same setting.
 
 ## Limits
@@ -33,5 +46,5 @@ Notched music therapy removes a band of frequencies around the tinnitus pitch fr
 
 ## Files
 
-- `index.html`: the whole test, as one page with no dependencies. Open it in a modern browser (it uses the Web Audio API), or use the live page above.
+- `index.html`: the whole test and the notch tool, as one page. Open it in a modern browser (it uses the Web Audio API), or use the live page above. Its only outside dependency is lamejs, loaded when you save an MP3.
 - `README.md`: this file.
